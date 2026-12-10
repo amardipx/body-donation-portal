@@ -118,7 +118,7 @@ def add_institution(
     db.refresh(new_user)
     db.refresh(new_institution)
     db.refresh(new_staff)
-    
+
     background_tasks.add_task(
         send_institution_created_email,
         staff_email = admin_data.email,
