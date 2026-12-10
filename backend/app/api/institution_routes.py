@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, File, HTTPException, BackgroundTasks, UploadFile
 import pandas as pd
 from sqlalchemy.orm import Session
+from typing import Optional
 from datetime import datetime, timezone
 
 from app.db.database import get_db
@@ -277,7 +278,7 @@ def add_staff_bulk(
             
             db.add(new_staff) 
        
-            added_staff.append((staff.full_name, password))
+            added_staff.append(staff.full_name)
             
             background_tasks.add_task(
                 send_staff_credentials,
@@ -364,6 +365,51 @@ def remove_staff(
     return {
         "message": "Staff removed successfully."
     }
+
+@router.get("/staff")
+def get_institution_staff(
+    is_active: Optional[bool] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != UserRole.institution_staff.value:
+        raise HTTPException(
+            status_code=403,
+            detail="Only institution staff can access this feature."
+        )
+
+    current_staff = (
+        db.query(Institution_Staff)
+        .filter(Institution_Staff.user_id == current_user.id)
+        .first()
+    )
+
+    if not current_staff or current_staff.role != StaffRole.admin_head.value:
+        raise HTTPException(
+            status_code=403,
+            detail="Only institution admin heads can view staff."
+        )
+
+    query = db.query(Institution_Staff).filter(
+        Institution_Staff.institution_id == current_staff.institution_id
+    )
+
+    if is_active is not None:
+        query = query.filter(Institution_Staff.is_active == is_active)
+
+    staff_list = query.order_by(Institution_Staff.full_name).all()
+
+    return [
+        {
+            "employee_id": staff.employee_id,
+            "full_name": staff.full_name,
+            "email": staff.email,
+            "phone": staff.phone,
+            "role": staff.role,
+            "is_active": staff.is_active,
+        }
+        for staff in staff_list
+    ]
 
 @router.get("/donors_status")
 def get_current_donors(
